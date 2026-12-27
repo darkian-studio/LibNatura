@@ -1,0 +1,215 @@
+name: Build LibNatura v2
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: OpenCode model (provider/model)
+        required: true
+        default: opencode/muse-ember-1.1-free
+        type: string
+      max_repair_attempts:
+        description: Number of bounded verification repair iterations
+        required: true
+        default: "3"
+        type: choice
+        options: ["1", "2", "3"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: libnatura-v2
+  cancel-in-progress: false
+
+jobs:
+  implement-and-build:
+    name: Implement, verify and package v2
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install OpenCode CLI
+        shell: bash
+        run: |
+          curl -fsSL https://opencode.ai/v2/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+          "$HOME/.opencode/bin/opencode" --version
+
+      - name: Implement v2
+        env:
+          MODEL: ${{ inputs.model }}
+        run: |
+          opencode run --standalone --auto --model "$MODEL" "
+          You are the autonomous engineering agent responsible for implementing LibNatura v2.
+
+          Read AGENTS.md, ROADMAP.md, README.md and the entire relevant repository before changing anything. v1 is the completed baseline. Preserve its working functionality and tests. Implement the v2 section of ROADMAP.md; do not replace the project with a new prototype.
+
+          PRODUCT DIRECTION
+          LibNatura's long-term goal is macroscopic natural-system simulation (initially phenomena such as weather), approached bottom-up. v2 starts at the atomic scale. This is a foundation for later materials, fluids and environmental models, not a decision to turn LibNatura into a chemistry-only product.
+
+          ARCHITECTURE
+          - Standalone C++20+ engine with CMake.
+          - Flutter remains presentation and experiment-control only.
+          - Preserve the stable, versioned C ABI; extend compatibly where possible. Bump ABI major only if unavoidable and document why.
+          - Core remains independent of Flutter, Android, rendering and platform APIs.
+          - Preserve fixed-step integration, deterministic experiments and passive observation.
+          - Retain v1 experiments/tests and backward compatibility.
+          - Android release APK uses default debug signing; no keystore or signing secrets.
+          - No accounts, paid services, hosted infrastructure or unrelated features.
+
+          SCIENTIFIC MODEL SELECTION — REQUIRED BEFORE IMPLEMENTATION
+          Inspect the current Lennard-Jones implementation. Research and compare documented atomistic interaction models using primary technical documentation/papers and published parameter sets. Compare supported elements, reactive/non-reactive capabilities, many-body terms, parameter provenance, validation evidence, complexity, numerical stability and licensing.
+          Choose the narrowest scientifically defensible model that supports the intended v2 demonstration. Do not invent force-field parameters, bond energies, reaction rules or element properties. A non-reactive pair potential cannot form chemical bonds. Geometric proximity is not proof of a chemical bond.
+          If a credible reactive model and validated parameters cannot be integrated and independently validated within this milestone, do not fake chemistry. Deliver the species registry, multi-species atom dynamics and honestly labelled geometric cluster discovery; explicitly defer chemical reactions. Explain the decision and limitations in docs/MODEL.md and ROADMAP.md.
+          Never label a detected geometric cluster as a molecule or compound unless the selected physical model supports that identification.
+
+          V2 CAPABILITIES
+          1. Atomic species registry:
+             - Explicit element identity: atomic number, symbol and atomic mass, separate from experiment-specific interaction parameters.
+             - Include complete 118-element periodic-table metadata only if reliable source data, provenance and compatible licence can be checked in. Distinguish metadata availability from actual simulation support.
+             - Mark an element simulation-supported only when the selected model has appropriate documented parameters. Never fabricate missing parameters.
+             - Carry species identity through engine state, C ABI, experiment serialization and Flutter controls.
+          2. Multi-species atom simulation:
+             - Configure and simulate at least two distinct atomic species.
+             - Explicitly define model applicability and validate unsupported species combinations before running.
+             - Prefer general model/parameter data over hard-coded branches for each element pair.
+             - Declare units or reduced units and parameter provenance. Never silently mix unit systems.
+          3. Structure discovery and tracking:
+             - Observation-side subsystem analyses snapshots without changing forces, state, timestep or random streams.
+             - Use criteria appropriate to the selected model: chemically meaningful connectivity only with a validated reactive/bond model; otherwise call results geometric clusters/aggregates.
+             - Track identity across snapshots, formation, growth, merging, splitting and disappearance. Document matching rules and uncertainty.
+             - Expose constituents, composition, size, lifetime and history. Do not infer chemical names from proximity alone.
+             - Prove observation sampling frequency does not change trajectories.
+          4. Periodic-table and inspection UI:
+             - Periodic-table view distinguishes metadata-only elements from elements supported by the active model.
+             - Select supported species in experiment configuration; unsupported selections produce explicit validation errors.
+             - Inspect detected structures, composition and history.
+             - Visually distinguish atoms and detected groups without implying unsupported chemistry.
+             - No decorative or inert controls.
+          5. Reproducibility:
+             - Version experiment JSON compatibly; import v1 experiments without changing their meaning.
+             - Persist species identities, model ID/version, parameter source/version, units, timestep, seed and structure-detection settings.
+             - Add documented experiments with expected qualitative outcomes and caveats.
+          6. Verification:
+             - Independent tests for element registry data and species identity.
+             - Multi-species force/energy tests against analytic or published reference values for the selected model.
+             - Test invariants, force symmetry where applicable, integration convergence, stability and reproducibility.
+             - Test unsupported combinations and invalid configurations.
+             - Test discovery/tracking with controlled trajectories, including merge/split and periodic boundaries.
+             - Test observation passivity by comparing trajectories with observation disabled and enabled at different sampling frequencies.
+             - If reactive chemistry is implemented, include a supported formation/dissociation experiment and compare observables against independent published/reference data.
+             - Keep native tests runnable without Flutter/Android.
+
+          IMPLEMENTATION PROCESS
+          First add a concise model-selection/design note with references and a clear statement of what v2 can and cannot represent. Then implement in dependency order.
+          Update ROADMAP.md only when criteria are genuinely completed; preserve v1 completion evidence.
+          Update docs/ARCHITECTURE.md, docs/MODEL.md, docs/BUILDING.md and README.md as needed. Include provenance and licences for checked-in scientific data.
+          Avoid per-step heap allocations. Benchmark before adding acceleration structures.
+          Inspect the full diff for regressions, unsafe FFI ownership, fake data, placeholders, dead controls, invented parameters and misleading claims.
+          Run native configure/build/ctest, Flutter pub get/analyze/test and Android release build. Fix failures without weakening tests.
+          If any requirement cannot be completed, document the exact blocker and leave a buildable, scientifically honest state. Do not claim v2 complete merely because the APK builds.
+          Do not commit or push; the workflow publishes only after independent verification.
+          "
+
+      - name: Verify and build, with bounded repair attempts
+        shell: bash
+        env:
+          MODEL: ${{ inputs.model }}
+          MAX_REPAIRS: ${{ inputs.max_repair_attempts }}
+        run: |
+          set -euo pipefail
+          mkdir -p build-logs
+          attempt=0
+          while true; do
+            attempt=$((attempt + 1))
+            log="build-logs/v2-verification-attempt-${attempt}.log"
+            set +e
+            (
+              set -euo pipefail
+              echo "=== Repository state ==="
+              git status --short
+              echo "=== Native configure/build/test ==="
+              cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
+              cmake --build build/native --parallel
+              ctest --test-dir build/native --output-on-failure
+              echo "=== Flutter dependency resolution ==="
+              cd app
+              flutter pub get
+              echo "=== Flutter static analysis ==="
+              flutter analyze
+              echo "=== Flutter tests ==="
+              flutter test
+              echo "=== Android release APK ==="
+              flutter build apk --release
+              test -s build/app/outputs/flutter-apk/app-release.apk
+            ) >"$log" 2>&1
+            result=$?
+            set -e
+            cat "$log"
+            if [ "$result" -eq 0 ]; then
+              echo "Native tests, Flutter checks and Android release build passed."
+              exit 0
+            fi
+            if [ "$attempt" -gt "$MAX_REPAIRS" ]; then
+              echo "Verification still fails after $MAX_REPAIRS repair attempts."
+              exit "$result"
+            fi
+            echo "Verification failed; requesting a bounded repair (attempt $attempt of $MAX_REPAIRS)."
+            opencode run --standalone --auto --model "$MODEL" "
+            LibNatura v2 failed independent verification. Read AGENTS.md and ROADMAP.md, inspect the current diff and full failure log at $log, identify the root cause and repair it properly. Do not weaken/delete tests, invent physical parameters, mislabel clusters as molecules or remove v1 coverage. Preserve scientific integrity and architecture. Update roadmap only for genuinely completed work. Re-run relevant checks. Do not commit or push.
+            " || true
+          done
+
+      - name: Upload Android release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: libnatura-v2-android-release
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: libnatura-v2-verification-logs
+          path: build-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Commit verified implementation
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No source changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':!build-logs'
+          git commit -m "feat: implement LibNatura v2 atomistic foundation"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin "HEAD:main"
