@@ -115,3 +115,43 @@ v1 may be tagged only when:
 7. No critical requirement is represented by fake data, placeholder logic or an unimplemented control.
 
 The agent must update this roadmap as work progresses and must not mark a criterion complete without evidence.
+
+
+## v2: Atomistic Foundation and Structure Discovery
+
+**Status: planned.** v1 remains the completed baseline. v2 moves from one generic particle species to explicitly identified atoms and multi-species experiments, while preserving the long-term goal of bottom-up macroscopic natural-system simulation.
+
+### Scientific boundary
+
+The periodic table is an element-identity catalogue, not a force field. Atomic number and mass do not supply the interaction parameters needed to simulate an element. Distinguish:
+- element metadata available;
+- element supported by a particular interaction model and parameter set;
+- structures detected by observation;
+- chemical species whose bonding/identity is justified by the physical model.
+
+A non-reactive Lennard-Jones or other fixed pair-potential model cannot, by itself, establish chemical bond formation. Geometric proximity supports cluster detection, not chemical identification. Reactive chemistry is only in scope if a documented, validated reactive model and parameter set can be implemented and independently tested. Otherwise v2 delivers honest multi-species dynamics and cluster discovery, and explicitly defers chemical reactions.
+
+### Planned capabilities
+
+- [ ] Element registry with atomic number, symbol, atomic mass, provenance and licence; metadata coverage separated from simulation support.
+- [ ] Periodic-table UI visibly distinguishes metadata-only elements from elements supported by the active model.
+- [ ] Multi-species atoms in engine state, C ABI, experiment files and Flutter configuration.
+- [ ] Explicit model applicability and parameter validation for supported species combinations; no invented parameters.
+- [ ] Documented interaction-model selection note comparing candidate atomistic models and limitations.
+- [ ] Observation-only structure discovery; geometric clusters are not labelled molecules.
+- [ ] Structure tracking across snapshots, including formation, growth, merging, splitting and disappearance.
+- [ ] Inspection of structure composition, constituents, lifetime and history.
+- [ ] Versioned experiment format with v1 import compatibility and reproducibility metadata.
+- [ ] Independent numerical, model-reference, tracking, passivity and regression tests.
+- [ ] Updated documentation, benchmark and Android debug-signed release APK.
+
+### v2 definition of done
+
+1. At least two distinct atomic species can be configured and simulated with a documented, validated interaction model.
+2. Unsupported species/model combinations are rejected clearly before simulation.
+3. The periodic table accurately communicates metadata versus actual model support.
+4. Structure discovery/tracking is reproducible and demonstrably passive.
+5. No structure receives a chemical identity unsupported by the selected physics.
+6. v1 experiments and tests remain compatible and pass.
+7. Native tests, Flutter analysis/tests and Android release build pass.
+8. Documentation states exactly which physical phenomena the selected model can and cannot represent.
