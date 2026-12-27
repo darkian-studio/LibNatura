@@ -1,0 +1,177 @@
+name: Build LibNatura v1
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: OpenCode model (provider/model)
+        required: true
+        default: opencode/muse-ember-1.1-free
+        type: string
+      max_repair_attempts:
+        description: Number of bounded build-fix iterations after the initial implementation
+        required: true
+        default: "3"
+        type: choice
+        options:
+          - "1"
+          - "2"
+          - "3"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: libnatura-v1
+  cancel-in-progress: false
+
+jobs:
+  implement-and-build:
+    name: Implement, verify and package v1
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install OpenCode CLI
+        shell: bash
+        run: |
+          curl -fsSL https://opencode.ai/v2/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+          "$HOME/.opencode/bin/opencode" --version
+
+      - name: Implement v1
+        env:
+          MODEL: ${{ inputs.model }}
+        run: |
+          opencode run --standalone --auto --model "$MODEL" "
+          You are the autonomous engineering agent responsible for bringing this repository to LibNatura v1.
+
+          Read AGENTS.md, ROADMAP.md and the entire existing repository before making changes. ROADMAP.md is the authoritative v1 scope. Implement the complete v1 deliverable, not merely a plan or prototype.
+
+          Architectural constraints:
+          - C++20 standalone simulation engine, built with CMake.
+          - Flutter is only the client/presentation layer.
+          - Connect Dart to the engine through a stable C ABI and Android NDK integration.
+          - Keep the engine independently buildable and testable on Linux.
+          - Implement the first scientifically honest particle-interaction laboratory described in ROADMAP.md.
+          - Use a general interaction abstraction and Lennard-Jones as the initial effective model; use fixed-step Velocity Verlet.
+          - Include meaningful numerical tests and passive observation/visualization.
+          - Keep simulation time independent of rendering frame rate.
+          - Do not implement weather, pretend to implement chemistry, or hardcode emergent phenomena.
+          - Do not introduce production signing credentials, paid services, accounts or unnecessary infrastructure.
+
+          Work through the roadmap in dependency order. Update ROADMAP.md as each item is genuinely completed. Add tests with the implementation. Do not mark anything complete based only on code existing; run the relevant checks.
+
+          Before finishing, inspect the complete diff for correctness, unsafe ownership/FFI, placeholder UI, fake data, dead controls, missing tests and undocumented assumptions. Run native tests, Flutter analysis, Flutter tests and an Android release build where possible. Fix failures rather than weakening tests. If something cannot be completed, document the exact blocker and leave the project in the most complete buildable state possible.
+
+          Ensure the Android release variant uses the default debug signing configuration. Do not create or require release keystores, passwords or signing secrets.
+
+          Do not create commits or push branches. The workflow will publish the verified result after the build passes.
+          "
+
+      - name: Verify and build, with bounded repair attempts
+        shell: bash
+        env:
+          MODEL: ${{ inputs.model }}
+          MAX_REPAIRS: ${{ inputs.max_repair_attempts }}
+        run: |
+          set -euo pipefail
+          mkdir -p build-logs
+          attempt=0
+          while true; do
+            attempt=$((attempt + 1))
+            log="build-logs/verification-attempt-${attempt}.log"
+            set +e
+            (
+              set -euo pipefail
+              echo "=== Repository state ==="
+              git status --short
+              echo "=== Native configure/build/test ==="
+              if [ -f CMakeLists.txt ]; then
+                cmake -S . -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
+                cmake --build build/native --parallel
+                ctest --test-dir build/native --output-on-failure
+              else
+                echo "No root CMakeLists.txt found."
+                exit 1
+              fi
+              echo "=== Flutter dependency resolution ==="
+              cd app
+              flutter pub get
+              echo "=== Flutter static analysis ==="
+              flutter analyze
+              echo "=== Flutter tests ==="
+              flutter test
+              echo "=== Android release APK ==="
+              flutter build apk --release
+              test -s build/app/outputs/flutter-apk/app-release.apk
+            ) >"$log" 2>&1
+            result=$?
+            set -e
+            cat "$log"
+            if [ "$result" -eq 0 ]; then
+              echo "Verification and Android release build passed."
+              exit 0
+            fi
+            if [ "$attempt" -gt "$MAX_REPAIRS" ]; then
+              echo "Verification still fails after $MAX_REPAIRS repair attempts."
+              exit "$result"
+            fi
+            echo "Verification failed; asking OpenCode to diagnose and repair (attempt $attempt of $MAX_REPAIRS)."
+            opencode run --standalone --auto --model "$MODEL" "
+            The previous LibNatura implementation did not pass verification. Read AGENTS.md and ROADMAP.md, inspect the current repository and the full failure log at $log, identify the root cause, and fix it properly. Do not weaken or delete tests to make the pipeline green. Preserve the architecture and scientific requirements. Update ROADMAP.md only for work genuinely completed. Re-run relevant checks and inspect your diff. Do not commit or push.
+            " || true
+          done
+
+      - name: Upload Android release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: libnatura-android-release
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: libnatura-verification-logs
+          path: build-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Commit verified implementation
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No source changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: implement LibNatura v1"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin "HEAD:main"
