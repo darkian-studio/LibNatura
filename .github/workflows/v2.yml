@@ -57,6 +57,17 @@ jobs:
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
           "$HOME/.opencode/bin/opencode" --version
 
+      - name: Configure OpenCode for headless offline research
+        run: |
+          # Remove web search from the agent toolset; CI cannot answer interactive provider prompts.
+          cat > opencode.jsonc <<'EOF'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "websearch": false
+          }
+          EOF
+          cat opencode.jsonc
+
       - name: Implement v2
         env:
           MODEL: ${{ inputs.model }}
@@ -80,7 +91,8 @@ jobs:
           - No accounts, paid services, hosted infrastructure or unrelated features.
 
           SCIENTIFIC MODEL SELECTION — REQUIRED BEFORE IMPLEMENTATION
-          Inspect the current Lennard-Jones implementation. Research and compare documented atomistic interaction models using primary technical documentation/papers and published parameter sets. Compare supported elements, reactive/non-reactive capabilities, many-body terms, parameter provenance, validation evidence, complexity, numerical stability and licensing.
+          HEADLESS CI CONSTRAINT: web search is disabled. Do not call websearch, webfetch, browser, external research tools, or attempt to enable networking with curl/wget. Never ask for provider selection or user approval. Base model selection on the existing repository, bundled/local documentation and reliable scientific knowledge available offline. Do not fabricate citations, parameters, licences or validation claims. If a source or parameter cannot be responsibly verified from available local material or reliable known references, record the uncertainty and defer that model/data rather than inventing it.
+          Inspect the current Lennard-Jones implementation. Compare candidate atomistic models using documented knowledge available offline: supported elements, reactive/non-reactive capabilities, many-body terms, parameter provenance, validation evidence, complexity, numerical stability and licensing.
           Choose the narrowest scientifically defensible model that supports the intended v2 demonstration. Do not invent force-field parameters, bond energies, reaction rules or element properties. A non-reactive pair potential cannot form chemical bonds. Geometric proximity is not proof of a chemical bond.
           If a credible reactive model and validated parameters cannot be integrated and independently validated within this milestone, do not fake chemistry. Deliver the species registry, multi-species atom dynamics and honestly labelled geometric cluster discovery; explicitly defer chemical reactions. Explain the decision and limitations in docs/MODEL.md and ROADMAP.md.
           Never label a detected geometric cluster as a molecule or compound unless the selected physical model supports that identification.
@@ -178,7 +190,7 @@ jobs:
             fi
             echo "Verification failed; requesting a bounded repair (attempt $attempt of $MAX_REPAIRS)."
             opencode run --standalone --auto --model "$MODEL" "
-            LibNatura v2 failed independent verification. Read AGENTS.md and ROADMAP.md, inspect the current diff and full failure log at $log, identify the root cause and repair it properly. Do not weaken/delete tests, invent physical parameters, mislabel clusters as molecules or remove v1 coverage. Preserve scientific integrity and architecture. Update roadmap only for genuinely completed work. Re-run relevant checks. Do not commit or push.
+            LibNatura v2 failed independent verification. This is headless CI with web search disabled: do not call websearch/webfetch/browser or attempt network research. Read AGENTS.md and ROADMAP.md, inspect the current diff and full failure log at $log, identify the root cause and repair it properly. Do not weaken/delete tests, invent physical parameters, citations, licences or source claims, mislabel clusters as molecules or remove v1 coverage. Preserve scientific integrity and architecture. Update roadmap only for genuinely completed work. Re-run relevant checks. Do not commit or push.
             " || true
           done
 
